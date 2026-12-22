@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mini casque AR</title>
+<style>
+:root{--verre:rgba(12,28,44,.82);--bord:#8fe3ff;--pince:#ffd166;--texte:#f4fbff}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#000;color:var(--texte);font:600 15px system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+canvas{pointer-events:none;z-index:900}
+.miroir{transform:scaleX(-1)}
+button,input{font:inherit;color:inherit;border:2px solid transparent;border-radius:14px;background:#ffffff22;padding:9px 13px}
+.vise{border-color:var(--pince);background:#ffd16655}
+#menu{position:fixed;z-index:800;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;grid-template-columns:repeat(4,1fr);gap:8px;width:min(94vw,520px);padding:10px;background:var(--verre);border:2px solid var(--bord);border-radius:24px}
+#menu.ouvert{display:grid}
+#menu button{font-size:13px;padding:8px 2px}
+#menu b{display:block;font-size:28px}
+#dock{position:fixed;z-index:800;left:0;right:0;bottom:env(safe-area-inset-bottom);display:flex;justify-content:center;gap:8px;padding:10px}
+#dock button{background:var(--verre);padding:12px 16px}
+#etat{position:fixed;z-index:800;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;text-align:center;text-shadow:0 1px 4px #000;pointer-events:none}
+.fen{position:fixed;display:flex;flex-direction:column;background:var(--verre);border:2px solid var(--bord);border-radius:18px;overflow:hidden}
+.titre{display:flex;gap:6px;align-items:center;padding:6px;touch-action:none}
+.titre span{flex:1;padding:6px}
+.fen iframe{flex:1;border:0;width:100%;background:#000}
+.saisie{display:flex;gap:6px;padding:6px}
+.saisie input{flex:1;min-width:0;user-select:text;-webkit-user-select:text}
+.corps{flex:1;display:grid;gap:6px;padding:8px;place-items:stretch;min-height:0}
+#curseur{position:fixed;z-index:950;width:30px;height:30px;margin:-15px;border:3px solid var(--bord);border-radius:50%;display:none;pointer-events:none}
+#curseur.pince{background:var(--pince);border-color:var(--pince);transform:scale(.7)}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="dessin"></canvas>
+<div id="etat">Touche Démarrer.</div>
+<div id="menu"></div>
+<div id="dock"><button id="go">Démarrer</button><button id="bMenu">☰ Menu</button><button id="cam">🔄 Caméra</button></div>
+<div id="curseur"></div>
+<script type="module">
+const $ = id => document.getElementById(id);
+const video=$('video'), canvas=$('dessin'), ctx=canvas.getContext('2d'), menu=$('menu'), curseur=$('curseur'), etat=$('etat');
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+const bouton=(txt,action)=>{const b=el('button','',txt);b.onclick=action;return b};
+let z=10;
+const devant=f=>f.style.zIndex=++z;
+
+// ---------- Fenêtres ----------
+const ouvertes={};
+function placer(f,x,y){
+  f.style.left=Math.min(Math.max(x,60-f.offsetWidth),innerWidth-60)+'px';
+  f.style.top=Math.min(Math.max(y,0),innerHeight-60)+'px';
+}
+function taille(f,k){
+  const w=Math.min(Math.max(f.offsetWidth*k,240),innerWidth), h=Math.min(Math.max(f.offsetHeight*k,200),innerHeight*.9);
+  f.style.width=w+'px'; f.style.height=h+'px';
+}
+function fenetre(nom,remplir){
+  if(ouvertes[nom]) return devant(ouvertes[nom]);
+  const f=el('div','fen'), t=el('div','titre');
+  t.append(el('span','','✥ '+nom), bouton('−',()=>taille(f,.85)), bouton('+',()=>taille(f,1.18)),
+           bouton('✕',()=>{f.remove();delete ouvertes[nom]}));
+  f.append(t); remplir(f);
+  f.style.width=Math.min(innerWidth*.9,460)+'px'; f.style.height=Math.min(innerHeight*.55,420)+'px';
+  document.body.append(f); ouvertes[nom]=f; devant(f);
+  placer(f,(innerWidth-f.offsetWidth)/2,(innerHeight-f.offsetHeight)/2-30);
+  // déplacement au doigt
+  t.onpointerdown=e=>{
+    if(e.target.closest('button'))return;
+    const dx=e.clientX-f.offsetLeft, dy=e.clientY-f.offsetTop;
+    devant(f); t.setPointerCapture(e.pointerId);
+    t.onpointermove=m=>placer(f,m.clientX-dx,m.clientY-dy);
+    t.onpointerup=t.onpointercancel=()=>t.onpointermove=null;
+  };
+}
+function site(f,depart,aide,convertir){
+  const cadre=el('iframe');
+  cadre.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
+  cadre.src=depart;
+  if(aide){
+    const ligne=el('div','saisie'), champ=el('input');
+    champ.placeholder=aide;
+    const ok=()=>{const u=champ.value&&convertir(champ.value.trim()); if(u)cadre.src=u; else etat.textContent='Lien non reconnu.'; champ.blur()};
+    champ.onkeydown=e=>{if(e.key==='Enter')ok()};
+    ligne.append(champ,bouton('OK',ok)); f.append(ligne);
+  }
+  f.append(cadre);
+}
+const yt=t=>{const m=t.match(/(?:v=|youtu\.be\/|shorts\/|live\/)([\w-]{11})/);return m&&'https://www.youtube.com/embed/'+m[1]+'?playsinline=1'};
+const sp=t=>{const m=t.match(/(track|album|playlist|artist|episode|show)\/(\w+)/);return m&&`https://open.spotify.com/embed/${m[1]}/${m[2]}`};
+const carte=t=>'https://maps.google.com/maps?output=embed&q='+encodeURIComponent(t);
+const wiki=t=>'https://fr.m.wikipedia.org/w/index.php?search='+encodeURIComponent(t);
+
+function calculette(f){
+  const c=el('div','corps'), ecranC=el('button','','0');
+  c.style.gridTemplateColumns='repeat(4,1fr)'; ecranC.style.gridColumn='1/-1';
+  let s='';
+  for(const k of ['7','8','9','÷','4','5','6','×','1','2','3','−','C','0','.','+','='])
+    c.append(bouton(k,()=>{
+      if(k==='C')s='';
+      else if(k==='='){try{const r=Function('return '+s.replaceAll('×','*').replaceAll('÷','/').replaceAll('−','-'))();s=String(+r.toFixed(8))}catch{s=''}}
+      else s+=k;
+      ecranC.textContent=s||'0';
+    }));
+  c.lastChild.style.gridColumn='1/-1'; c.prepend(ecranC); f.append(c);
+}
+function horloge(f){
+  const c=el('div','corps'), h=el('div');
+  h.style.cssText='font-size:48px;place-self:center'; c.append(h); f.append(c);
+  const maj=()=>{h.textContent=new Date().toLocaleTimeString('fr-FR')}; maj();
+  const i=setInterval(()=>h.isConnected?maj():clearInterval(i),1000);
+}
+
+const APPS=[
+  ['▶️','YouTube',f=>site(f,'https://www.youtube.com/embed/jNQXAC9IVRw?playsinline=1','Colle un lien YouTube',yt)],
+  ['🗺️','Cartes',f=>site(f,carte('Paris'),'Chercher un lieu',carte)],
+  ['🎵','Spotify',f=>site(f,'https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M','Colle un lien Spotify',sp)],
+  ['📚','Wikipédia',f=>site(f,'https://fr.m.wikipedia.org','Rechercher',wiki)],
+  ['🧮','Calcul',calculette],
+  ['🕒','Horloge',horloge],
+  ['🧹','Tout fermer',null]
+];
+for(const [icone,nom,remplir] of APPS){
+  const b=bouton('',()=>{
+    menu.classList.remove('ouvert');
+    if(remplir)fenetre(nom,remplir);
+    else for(const n in ouvertes){ouvertes[n].remove();delete ouvertes[n]}
+  });
+  b.append(el('b','',icone),nom); menu.append(b);
+}
+$('bMenu').onclick=()=>menu.classList.toggle('ouvert');
+
+// ---------- Caméra et mains ----------
+let avant=true, flux, detecteur, dernier=-1;
+async function camera(){
+  flux?.getTracks().forEach(t=>t.stop());
+  flux=await navigator.mediaDevices.getUserMedia({video:{facingMode:avant?'user':'environment',width:{ideal:1280},height:{ideal:720}}});
+  video.srcObject=flux; await video.play();
+  video.classList.toggle('miroir',avant);
+}
+$('go').onclick=async()=>{
+  $('go').disabled=true;
+  try{
+    etat.textContent='Chargement…';
+    await camera();
+    const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
+    const wasm=await FilesetResolver.forVisionTasks(base+'/wasm');
+    const creer=delegate=>HandLandmarker.createFromOptions(wasm,{
+      baseOptions:{delegate,modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},
+      runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.6,minTrackingConfidence:.6});
+    detecteur=await creer('GPU').catch(()=>creer('CPU'));
+    $('go').remove(); menu.classList.add('ouvert');
+    etat.textContent='Pince = cliquer. Pince une barre ✥ et bouge = déplacer.';
+    boucle();
+  }catch(e){
+    $('go').disabled=false;
+    etat.textContent='Échec : '+e.name+'. Autorise la caméra puis réessaie.';
+  }
+};
+$('cam').onclick=async()=>{avant=!avant; if(flux)try{await camera()}catch{etat.textContent='Caméra indisponible.'}};
+
+function ecran(p){
+  const e=Math.max(innerWidth/video.videoWidth,innerHeight/video.videoHeight);
+  const w=video.videoWidth*e, h=video.videoHeight*e, x=(innerWidth-w)/2+p.x*w;
+  return {x:avant?innerWidth-x:x, y:(innerHeight-h)/2+p.y*h};
+}
+
+// Filtre "One Euro" : stable à l'arrêt, réactif en mouvement
+function filtre(){
+  let x=null,v=0,t0=0;
+  const a=(coupe,dt)=>1/(1+1/(2*Math.PI*coupe*dt));
+  return {reset(){x=null},f(val,t){
+    if(x===null){x=val;v=0;t0=t;return x}
+    const dt=Math.max((t-t0)/1000,.001); t0=t;
+    v+=a(1,dt)*((val-x)/dt-v);
+    x+=a(1.2+.01*Math.abs(v),dt)*(val-x);
+    return x;
+  }};
+}
+const fx=filtre(), fy=filtre();
+let pince=false, images=0, prise=null, vise=null, vu=0;
+const OS=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
+
+function boucle(){
+  requestAnimationFrame(boucle);
+  if(video.readyState<2||video.currentTime===dernier)return;
+  dernier=video.currentTime;
+  const t=performance.now();
+  const main=detecteur.detectForVideo(video,t).landmarks[0];
+  if(canvas.width!==innerWidth||canvas.height!==innerHeight){canvas.width=innerWidth;canvas.height=innerHeight}
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(!main){
+    if(t-vu>300){curseur.style.display='none';pince=false;prise=null;images=0;vise?.classList.remove('vise');fx.reset();fy.reset()}
+    return;
+  }
+  vu=t;
+  const pts=main.map(ecran);
+  ctx.strokeStyle='rgba(143,227,255,.7)';ctx.lineWidth=3;
+  for(const doigt of OS){ctx.beginPath();doigt.forEach(i=>ctx.lineTo(pts[i].x,pts[i].y));ctx.stroke()}
+
+  const x=fx.f((pts[4].x+pts[8].x)/2,t), y=fy.f((pts[4].y+pts[8].y)/2,t);
+  // distances en 3D, en proportion de la paume
+  const d=(a,b)=>Math.hypot((main[a].x-main[b].x)*video.videoWidth,(main[a].y-main[b].y)*video.videoHeight,(main[a].z-main[b].z)*video.videoWidth);
+  const ratio=d(4,8)/d(0,9);
+  const sous=document.elementFromPoint(x,y);
+  vise?.classList.remove('vise');
+  vise=sous?.closest('button'); vise?.classList.add('vise');
+
+  const veut=pince?ratio<.5:ratio<.3;
+  images=veut!==pince?images+1:0;
+  if(images>=2){
+    pince=veut;images=0;prise=null;
+    if(pince){
+      const f=sous?.closest('.fen');
+      if(f)devant(f);
+      if(vise)vise.click();
+      else if(sous?.closest('.titre'))prise={f,dx:x-f.offsetLeft,dy:y-f.offsetTop};
+      else if(!f&&!sous?.closest('#menu,#dock'))menu.classList.toggle('ouvert');
+    }
+  }
+  if(prise)placer(prise.f,x-prise.dx,y-prise.dy);
+  Object.assign(curseur.style,{display:'block',left:x+'px',top:y+'px'});
+  curseur.classList.toggle('pince',pince);
+}
+</script>
+</body>
+</html>
