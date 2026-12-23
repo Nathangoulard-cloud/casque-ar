@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Vision</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:100%;height:100lvh;overflow:hidden;background:#000;color:#fff;font:600 14px -apple-system,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+video,#mains,#monde{position:fixed;left:0;top:0;width:100vw;height:100lvh}
+video{object-fit:cover}
+#mains{pointer-events:none;z-index:900}
+button,input{font:inherit;color:inherit;border:0;border-radius:99px;background:#ffffff24;padding:9px 13px}
+.vise{background:#ffffff70!important;scale:1.1}
+.verre{background:#3b3e46d9;border:1px solid #ffffff40;box-shadow:0 20px 50px #0006;}
+.fen,#menu{position:absolute;left:0;top:0}
+.fen{display:flex;flex-direction:column;align-items:center;gap:10px;width:max-content}
+.vitre{display:flex;flex-direction:column;border-radius:30px;overflow:hidden}
+.nom{padding:12px;text-align:center}
+.vitre iframe{flex:1;border:0;width:100%;background:#000}
+.ligne{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 10px}
+.ligne input{flex:1;min-width:0;user-select:text;-webkit-user-select:text}
+.corps{flex:1;display:grid;gap:6px;padding:10px;min-height:0}
+.pied{display:flex;gap:10px;align-items:center}
+.pied button{width:34px;height:34px;padding:0}
+.barre{width:140px;height:34px;display:grid;place-items:center}
+.pied .barre{width:140px;background:none}
+.barre::after{content:"";width:100%;height:9px;border-radius:9px;background:#fffd}
+.toile{width:100%;height:100%;min-height:0;background:#fff;border-radius:20px}
+#menu{display:none;width:340px}
+#menu.ouvert{display:block;animation:pop .3s ease-out}
+.rang{display:flex;justify-content:center;gap:24px;margin-bottom:12px}
+#menu button{background:none;padding:2px;width:76px;border-radius:24px;font-size:12px;text-shadow:0 1px 5px #000}
+#menu i{display:grid;place-items:center;width:70px;height:70px;margin:0 auto 5px;border-radius:50%;font:32px/1 system-ui;box-shadow:inset 0 2px 3px #fff6,0 10px 25px #0006}
+@keyframes pop{from{opacity:0;scale:.8}}
+#accueil{position:fixed;inset:0;z-index:950;display:grid;place-items:center}
+#go{background:#fff;color:#000;font-size:18px;padding:18px 46px}
+#accueil::before{content:"";position:absolute;inset:0;pointer-events:none;border:4px solid #fff;border-radius:52px;box-shadow:0 0 22px #fff,inset 0 0 28px #fffa}
+#info{position:absolute;bottom:14%;left:30px;right:30px;text-align:center;line-height:1.5;opacity:.8}
+#alerte{position:fixed;z-index:960;top:60px;left:20px;right:20px;text-align:center;text-shadow:0 1px 5px #000;pointer-events:none}
+.nom{touch-action:none}
+@media (display-mode:standalone){html,body,video,#mains,#monde{height:100vh}}
+.verre{background:linear-gradient(160deg,#6b6f7ae6,#353842e6);border:1.5px solid #ffffff8c;box-shadow:inset 0 1px 2px #fff8,0 0 14px #fff3,0 24px 60px #0007}
+.vitre{border-radius:36px}
+#menu{padding:24px 16px 10px;border-radius:54px}
+#menu i{transition:scale .15s,box-shadow .15s}
+#menu button.vise{scale:1;background:none!important}
+#menu button.vise i{scale:1.18;box-shadow:0 0 0 3px #fff,0 0 22px #fff9}
+.rang{animation:pop .35s both}.rang:nth-child(2){animation-delay:.05s}.rang:nth-child(3){animation-delay:.1s}
+body.sans .verre{border-color:transparent;box-shadow:none}
+#menu.verre{background:none;border:0;box-shadow:none}
+#montre{position:fixed;left:0;top:0;z-index:850;transform:translate(-50%,-50%);text-align:center;text-shadow:0 2px 10px #000;pointer-events:none;opacity:0;transition:opacity .25s}
+#montre{line-height:1.2}
+#montre b{display:block;font:500 27px -apple-system,system-ui,sans-serif}
+#montre span{font-size:11px;opacity:.85}
+.pied button{width:48px;height:48px;font-size:18px}
+.pied .barre{width:150px;height:48px}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<div id="monde"><div id="menu" class="verre"></div></div>
+<canvas id="mains"></canvas>
+<div id="accueil"><button id="go">Démarrer</button><p id="info">Version 13</p></div>
+<div id="alerte"></div>
+<div id="montre"><b></b><span></span></div>
+<script type="module">
+const $=id=>document.getElementById(id);
+const video=$('video'),toile=$('mains'),ctx=toile.getContext('2d'),monde=$('monde'),menu=$('menu');
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+const borne=(v,a,b)=>Math.min(Math.max(v,a),b);
+let audio;
+function son(f=660){
+  if(!audio)return;
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+  o.frequency.value=f;g.gain.setValueAtTime(.07,t);g.gain.exponentialRampToValueAtTime(.001,t+.1);
+  o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.1);
+}
+const bouton=(txt,action,cls)=>{const b=el('button',cls,txt);b.onclick=()=>{son();action()};return b};
+
+// ---------- Ancrage 3D : chaque fenêtre garde une direction dans la pièce ----------
+const W=()=>monde.clientWidth,H=()=>monde.clientHeight;
+const prod=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const unite=v=>{const n=Math.hypot(...v)||1;return v.map(c=>c/n)};
+let vue={d:[1,0,0],h:[0,0,1],a:[0,1,0]},champ=66,avant=false; // droite, haut, avant
+const mesures=[];let fixe=false,enMouvement=false;
+addEventListener('deviceorientation',e=>{
+  if(e.alpha==null)return;
+  const r=Math.PI/180,A=e.alpha*r,B=e.beta*r,G=e.gamma*r,o=(screen.orientation?.angle??window.orientation??0)*r;
+  const ca=Math.cos(A),sa=Math.sin(A),cb=Math.cos(B),sb=Math.sin(B),cg=Math.cos(G),sg=Math.sin(G);
+  const X=[ca*cg-sa*sb*sg,cg*sa+ca*sb*sg,-cb*sg],Y=[-cb*sa,ca*cb,sb],Z=[cg*sa*sb+ca*sg,sa*sg-ca*cg*sb,cb*cg];
+  mesures.push({t:performance.now(),d:X.map((v,i)=>v*Math.cos(o)-Y[i]*Math.sin(o)),h:X.map((v,i)=>v*Math.sin(o)+Y[i]*Math.cos(o)),a:Z.map(v=>-v)});
+});
+function suivreVue(){
+  // léger retard pour coller à l'image de la caméra
+  while(mesures.length>1&&mesures[1].t<performance.now()-40)mesures.shift();
+  const m=mesures[0];
+  if(!m||avant||fixe)return;
+  const ecart=Math.hypot(...m.a.map((v,i)=>v-vue.a[i]),...m.h.map((v,i)=>v-vue.h[i]));
+  enMouvement=enMouvement?ecart>.0015:ecart>.006;
+  if(!enMouvement)return;
+  const gain=Math.min(1,.35+ecart*30);
+  for(const k of ['d','h','a'])vue[k]=unite(vue[k].map((v,i)=>v+(m[k][i]-v)*gain));
+}
+const focale=()=>{
+  const e=Math.max(W()/video.videoWidth,H()/video.videoHeight)||1;
+  return (Math.max(video.videoWidth,video.videoHeight)||H())/2/Math.tan(champ*Math.PI/360)*e;
+};
+function projeter(v){
+  const z=prod(v,vue.a);
+  if(z<.25)return null;
+  const f=focale();
+  return{x:W()/2+f*prod(v,vue.d)/z,y:H()/2-f*prod(v,vue.h)/z};
+}
+function diriger(x,y){
+  const f=focale(),a=(x-W()/2)/f,b=(H()/2-y)/f;
+  return unite(vue.a.map((v,i)=>v+vue.d[i]*a+vue.h[i]*b));
+}
+function poser(e){
+  const p=projeter(e.ancrage);
+  e.style.visibility=p?'':'hidden';
+  if(!p)return;
+  const q=projeter(unite([e.ancrage[0],e.ancrage[1],e.ancrage[2]+.05]));
+  let roulis=q?Math.atan2(q.x-p.x,p.y-q.y):0;
+  if(Math.abs(roulis)<.035)roulis=0;
+  e.style.transform=`translate3d(${Math.round(p.x-e.offsetWidth/2)}px,${Math.round(p.y-e.offsetHeight/2)}px,0) rotate(${roulis}rad) scale(${e.ech||1})`;
+}
+function image(){
+  requestAnimationFrame(image);
+  suivreVue();
+  for(const e of monde.children)if(e.offsetWidth)poser(e);
+}
+
+// ---------- Fenêtres ----------
+let z=10;
+const ouvertes={};
+const fermer=nom=>{ouvertes[nom]?.remove();delete ouvertes[nom];if(!menu.classList.contains('ouvert'))basculer()};
+function fenetre(nom,remplir){
+  let f=ouvertes[nom];
+  if(!f){
+    f=el('div','fen');const v=el('div','vitre verre'),pied=el('div','pied');
+    v.style.width=Math.min(W()*.9,430)+'px';v.style.height=Math.min(H()*.5,400)+'px';
+    v.append(el('div','nom',nom));remplir(v);
+    pied.append(bouton('✕',()=>fermer(nom),'verre'),el('button','barre'),el('button','coin verre','⤡'));
+    f.append(v,pied);monde.append(f);ouvertes[nom]=f;
+  }
+  f.style.zIndex=++z;f.ancrage=diriger(W()/2,H()/2);poser(f);
+}
+function saisir(cible,x,y){
+  const f=cible?.closest('.fen');
+  if(!f)return null;
+  f.style.zIndex=++z;
+  if(cible.closest('.barre,.nom')){
+    const c=projeter(f.ancrage)||{x,y},ox=x-c.x,oy=y-c.y;
+    let dx=ox,dy=oy,parti=false;
+    const e0=f.ech||1;
+    return(a,b,p=1)=>{
+      if(!parti){
+        const d=Math.hypot(a-x,b-y);
+        if(d<14&&Math.abs(p-1)<.15)return;
+        const part=d?Math.min(1,14/d):0; // la zone morte ne fait pas sauter la fenêtre
+        parti=true;dx+=(a-x)*part;dy+=(b-y)*part;
+      }
+      const ecartP=Math.abs(p-1)<.15?0:p-1-Math.sign(p-1)*.15;
+      f.ech=borne(e0*(1+ecartP*1.5),.4,2.2);f.ancrage=diriger(a-dx,b-dy);poser(f);
+    };
+  }
+  if(cible.closest('.coin')){
+    const v=f.firstChild,w=v.offsetWidth,h=v.offsetHeight;
+    return(a,b)=>{v.style.width=borne(w+(a-x)*2/(f.ech||1),240,W())+'px';v.style.height=borne(h+(b-y)*2/(f.ech||1),220,H()*.8)+'px'};
+  }
+  const c=cible.closest('.toile');
+  if(!c)return null;
+  const g=c.getContext('2d');let p;
+  const trait=(a,b)=>{
+    const r=c.getBoundingClientRect(),q=[(a-r.left)*c.width/r.width,(b-r.top)*c.height/r.height];
+    g.lineWidth=6;g.lineCap='round';g.strokeStyle=c.dataset.couleur;
+    g.beginPath();g.moveTo(...(p||q));g.lineTo(...q);g.stroke();p=q;
+  };
+  trait(x,y);return trait;
+}
+let toucher=-1e4,pinceVide=-1e4;
+addEventListener('pointerdown',e=>{
+  if($('accueil'))return;
+  if(e.target===monde||e.target===video){if(e.timeStamp-toucher<400||menu.classList.contains('ouvert'))basculer();toucher=e.timeStamp;return}
+  const bouge=saisir(e.target,e.clientX,e.clientY);
+  if(!bouge)return;
+  const m=ev=>bouge(ev.clientX,ev.clientY),fin=()=>{removeEventListener('pointermove',m);removeEventListener('pointerup',fin);removeEventListener('pointercancel',fin)};
+  addEventListener('pointermove',m);addEventListener('pointerup',fin);addEventListener('pointercancel',fin);
+});
+
+// ---------- Applis ----------
+const corps=(v,col)=>{const c=el('div','corps');c.style.gridTemplateColumns=col;v.append(c);return c};
+function site(v,depart,aide,convertir){
+  const cadre=el('iframe'),ligne=el('div','ligne'),saisie=el('input');
+  cadre.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';cadre.src=depart;saisie.placeholder=aide;
+  const ok=()=>{const u=saisie.value.trim()&&convertir(saisie.value.trim());if(u)cadre.src=u;saisie.blur()};
+  saisie.onkeydown=e=>{if(e.key==='Enter')ok()};
+  ligne.append(saisie,bouton('OK',ok));v.append(ligne,cadre);
+}
+const yt=t=>{const m=t.match(/(?:v=|youtu\.be\/|shorts\/|live\/)([\w-]{11})/);return m&&'https://www.youtube.com/embed/'+m[1]+'?playsinline=1'};
+const sp=t=>{const m=t.match(/(track|album|playlist|artist|episode|show)\/(\w+)/);return m&&`https://open.spotify.com/embed/${m[1]}/${m[2]}`};
+const carte=t=>'https://maps.google.com/maps?output=embed&q='+encodeURIComponent(t);
+const wiki=t=>'https://fr.m.wikipedia.org/w/index.php?search='+encodeURIComponent(t);
+function calcul(v){
+  const c=corps(v,'repeat(4,1fr)'),aff=el('button','','0');let s='';
+  aff.style.gridColumn='1/-1';c.append(aff);
+  for(const k of '789÷456×123−C0.+=')c.append(bouton(k,()=>{
+    if(k==='C')s='';
+    else if(k==='='){try{s=String(+Function('return '+s.replaceAll('×','*').replaceAll('÷','/').replaceAll('−','-'))().toFixed(8))}catch{s=''}}
+    else s+=k;
+    aff.textContent=s||'0';
+  }));
+  c.lastChild.style.gridColumn='1/-1';
+}
+function dessin(v){
+  const ligne=el('div','ligne'),c=el('canvas','toile');
+  c.width=600;c.height=440;c.dataset.couleur='#111';
+  for(const [n,col] of [['Noir','#111'],['Bleu','#2e8bff'],['Rouge','#f04452']])ligne.append(bouton(n,()=>c.dataset.couleur=col));
+  ligne.append(bouton('Effacer',()=>c.getContext('2d').clearRect(0,0,600,440)));
+  v.append(ligne);corps(v,'1fr').append(c);
+}
+function bulles(v){
+  const score=el('div','nom','Score : 0');v.append(score);
+  const c=corps(v,'repeat(3,1fr)');let n=0,cible=0;
+  const cases=[...Array(9)].map((_,i)=>bouton('',()=>{
+    if(i!==cible)return;
+    son(990);score.textContent='Score : '+ ++n;cases[i].textContent='';
+    cible=(i+1+Math.floor(Math.random()*8))%9;cases[cible].textContent='🫧';
+  }));
+  cases[0].textContent='🫧';c.append(...cases);
+}
+function photo(v){
+  const c=corps(v,'1fr'),img=el('img');let fichier;
+  c.style.gridTemplateRows='minmax(0,1fr) auto auto';
+  img.style.cssText='width:100%;height:100%;min-height:0;object-fit:contain';
+  const prendre=bouton('📸 Photo dans 3 s',async()=>{
+    prendre.disabled=true;
+    for(let i=3;i;i--){prendre.textContent=i;son(500);await new Promise(r=>setTimeout(r,1000))}
+    const t=el('canvas');t.width=video.videoWidth;t.height=video.videoHeight;t.getContext('2d').drawImage(video,0,0);
+    t.toBlob(blob=>{fichier=new File([blob],'photo.jpg',{type:'image/jpeg'});img.src=URL.createObjectURL(blob)},'image/jpeg',.92);
+    son(1200);prendre.textContent='📸 Reprendre';prendre.disabled=false;
+  });
+  c.append(img,prendre,bouton('Enregistrer (touche avec le doigt)',()=>{if(fichier)navigator.share?.({files:[fichier]}).catch(()=>{})}));
+}
+let ambiance=0,squelette=false;
+function reglages(v){
+  const c=corps(v,'1fr');c.style.overflowY='auto';
+  c.append(
+    bouton('Calibrer la pince',()=>calib={n:0,v:[]}),
+    bouton('Grand angle : oui / non',async()=>{
+      grand=!grand;video.srcObject.getTracks().forEach(p=>p.stop());
+      video.srcObject=(await ouvrirCamera())[0];await video.play();
+    }),
+    bouton('Changer mon nom',()=>{const n=prompt('Ton prénom',prenom)?.trim();if(n){prenom=n;memo('nom',n)}}),
+    bouton('Inverser paume / dos',()=>{sens=-sens;memo('sens',sens)}),
+    bouton('Contours : oui / non',()=>document.body.classList.toggle('sans')),
+    bouton('Fenêtres fixes à l’écran : oui / non',()=>fixe=!fixe),
+    bouton('Ramener les fenêtres devant moi',()=>Object.values(ouvertes).forEach((f,i)=>{f.ancrage=diriger(W()/2+i*25,H()/2+i*25);f.ech=1})),
+    bouton('Fenêtres qui glissent : essai +',()=>champ=Math.min(champ+3,125)),
+    bouton('Fenêtres qui glissent : essai −',()=>champ=Math.max(champ-3,45)),
+    bouton('Ambiance',()=>{ambiance=(ambiance+1)%3;video.style.filter=['none','brightness(.45)','brightness(.3) hue-rotate(200deg)'][ambiance]}),
+    bouton('Voir le squelette des mains',()=>squelette=!squelette),
+    bouton('Tout fermer',()=>Object.keys(ouvertes).forEach(fermer)));
+}
+const APPS=[
+  ['YouTube','▶️','#ff2d2d',v=>site(v,'https://www.youtube.com/embed/jNQXAC9IVRw?playsinline=1','Colle un lien YouTube',yt)],
+  ['Plans','🗺️','#2fbf71',v=>site(v,carte('Paris'),'Chercher un lieu',carte)],
+  ['Musique','🎵','#1db954',v=>site(v,'https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M','Colle un lien Spotify',sp)],
+  ['Wikipédia','📚','#e8e8ee',v=>site(v,'https://fr.m.wikipedia.org','Rechercher',wiki)],
+  ['Dessin','🎨','#8b5cf6',dessin],
+  ['Bulles','🫧','#22b8d6',bulles],
+  ['Calcul','🧮','#ff9500',calcul],
+  ['Photo','📷','#5856d6',photo],
+  ['Réglages','⚙️','#8e8e93',reglages]
+];
+let debut=0;
+for(const n of [3,3,3]){
+  const rang=el('div','rang');
+  for(const [nom,icone,couleur,remplir] of APPS.slice(debut,debut+=n)){
+    const b=bouton('',()=>{menu.classList.remove('ouvert');fenetre(nom,remplir)});
+    const i=el('i','',icone);i.style.background=couleur;b.append(i,nom);rang.append(b);
+  }
+  menu.append(rang);
+}
+function basculer(){
+  son(440);
+  if(menu.classList.toggle('ouvert')){menu.style.zIndex=++z;menu.ancrage=diriger(W()/2,H()/2);menu.ech=.7;poser(menu)}
+}
+
+// ---------- Mains ----------
+let detecteur,creer,dernier=-1;
+const alpha=(f,dt)=>1/(1+1/(2*Math.PI*f*dt));
+function lisser(p,q,dt){ // filtre One Euro
+  p.vx+=alpha(1.2,dt)*((q.x-p.x)/dt-p.vx);p.vy+=alpha(1.2,dt)*((q.y-p.y)/dt-p.vy);
+  const a=alpha(1.1+.025*Math.hypot(p.vx,p.vy),dt);
+  p.x+=a*(q.x-p.x);p.y+=a*(q.y-p.y);
+}
+function ecran(p){
+  const e=Math.max(W()/video.videoWidth,H()/video.videoHeight);
+  const w=video.videoWidth*e,x=(W()-w)/2+p.x*w;
+  return{x:avant?W()-x:x,y:(H()-video.videoHeight*e)/2+p.y*video.videoHeight*e};
+}
+// aimant : bouton le plus proche du pointeur
+function aimant(x,y){
+  const sous=document.elementFromPoint(x,y);
+  let b=sous?.closest('button'),min=50;
+  if(!b&&!sous?.closest('.nom'))for(const c of (sous?.closest('.fen,#menu')||monde).querySelectorAll('button')){
+    const r=c.getBoundingClientRect();
+    if(!r.width||getComputedStyle(c).visibility==='hidden')continue;
+    const d=Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom));
+    if(d<min){min=d;b=c}
+  }
+  return{sous,b};
+}
+const paume=p=>Math.hypot(p[9].x-p[0].x,p[9].y-p[0].y)+Math.hypot(p[17].x-p[5].x,p[17].y-p[5].y);
+const M={vu:-1e4,ouvertVu:-1e4,f:0};
+const memo=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}};
+let prenom=memo('nom')||'Nathan',sens=+memo('sens')||1;
+function montrer(oui,p){
+  const m=$('montre');m.style.opacity=oui?1:0;
+  if(!oui)return;
+  m.firstChild.textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  m.lastChild.textContent=prenom;
+  const centre=k=>(p[0][k]+p[5][k]+p[9][k]+p[17][k])/4;
+  m.style.left=centre('x')+'px';m.style.top=centre('y')+'px';
+  m.style.transform=`translate(-50%,-50%) scale(${borne(Math.round(Math.hypot(p[0].x-p[9].x,p[0].y-p[9].y)/12)/10,.7,1.4)})`;
+}
+let delai=900,minuterie;
+function dire(texte,duree=3000){
+  $('alerte').textContent=texte;clearTimeout(minuterie);minuterie=setTimeout(()=>$('alerte').textContent='',duree);
+}
+let erreurs=0,calib=null,seuil=.58,lach=.8;
+try{[seuil,lach]=JSON.parse(memo('pince2'))||[seuil,lach]}catch{}
+function calibrer(r){
+  const c=calib;
+  dire(c.ouvert==null?'Calibrage 1/2 : pouce et index bien écartés':'Calibrage 2/2 : pince-les et garde',600);
+  const age=performance.now()-(c.t0??=performance.now());
+  if(age>2000)c.v.push(r);
+  if(age<3500||c.v.length<10)return;
+  const med=c.v.sort((a,b)=>a-b)[c.v.length>>1];
+  if(c.ouvert==null){calib={ouvert:med,n:0,v:[]};son(700);return}
+  calib=null;M.pause=performance.now()+800;
+  const ecart=c.ouvert-med;
+  if(ecart<.2){calib={n:0,v:[]};son(250);return} // raté : on recommence
+  seuil=Math.min(med+ecart*.35,Math.max(.72,med+.15));lach=seuil+Math.min(.22,ecart*.3);memo('pince2',JSON.stringify([seuil,lach]));
+  son(1200);dire('Pince calibrée. Ferme puis rouvre la main : menu.',5000);
+}
+function lacher(){M.prise=M.arme2=null;M.pince=false;M.np=0}
+function oublier(){lacher();M.pts=M.cible=null;M.arme=M.heure=false;M.debutPoing=M.bon=M.main=0;montrer(false)}
+function mains(){
+  requestAnimationFrame(mains);
+  if(video.readyState<2||video.currentTime===dernier)return;
+  dernier=video.currentTime;
+  const t=performance.now();
+  let res;
+  try{res=detecteur.detectForVideo(video,t);erreurs=0}
+  catch{ // le détecteur a planté (retour d'arrière-plan) : on le relance
+    if(++erreurs===20)creer('CPU').then(d=>{detecteur=d;erreurs=0});
+    return;
+  }
+  const main=res.landmarks[0];
+  if(toile.width!==W()||toile.height!==H()){toile.width=W();toile.height=H()}
+  ctx.clearRect(0,0,W(),H());
+  document.querySelectorAll('.vise').forEach(e=>e.classList.remove('vise'));
+  // une image ratée ne fait rien disparaître
+  if(!main){if(t-M.vu>450)oublier();return}
+  const brut=main.map(ecran),dt=Math.max((t-M.vu)/1000,.001);
+  if(!M.pts||t-M.vu>450){oublier();M.pts=brut.map(q=>({...q,vx:0,vy:0}))}
+  else brut.forEach((q,k)=>lisser(M.pts[k],q,dt));
+  M.vu=t;
+  const p=M.pts,w=res.worldLandmarks[0];
+  const d=(a,b)=>Math.hypot(w[a].x-w[b].x,w[a].y-w[b].y,w[a].z-w[b].z),e=(a,b)=>Math.hypot(p[a].x-p[b].x,p[a].y-p[b].y);
+  const doigts=[8,12,16,20],tendus=doigts.filter(k=>d(k,0)>d(k-2,0)*1.15);
+  const poing=doigts.every(k=>d(k,0)<d(k-3,0)*(k===8?1.05:1.2));
+  // gauche ou droite : moyenne sur plusieurs images, car l'étiquette saute parfois
+  const label=res.handedness[0][0].categoryName==='Left'?1:-1;
+  M.main=M.main?M.main*.85+label*.15:label;
+  const ax=p[5].x-p[0].x,ay=p[5].y-p[0].y,bx=p[17].x-p[0].x,by=p[17].y-p[0].y;
+  const cote=(ax*by-ay*bx)/(Math.hypot(ax,ay)*Math.hypot(bx,by)||1)*Math.sign(M.main)*sens;
+  const ecartPouce=d(4,8)/d(5,17);
+  const paumeOuverte=tendus.includes(8)&&tendus.length>=3&&ecartPouce>.7&&cote>.2;
+  const menuOuvert=()=>menu.classList.contains('ouvert');
+
+  // heure : apparaît après 3 bonnes images, reste tant que la paume est à peu près là
+  M.bon=paumeOuverte?(M.bon||0)+1:0;
+  if(M.bon>=3){M.heure=true;M.tHeure=t}
+  else if(M.heure&&tendus.length>=2&&cote>0)M.tHeure=t;
+  if(M.heure&&(t-M.tHeure>400||poing||M.pince))M.heure=false;
+  montrer(M.heure,p);
+
+  // menu : poing tenu un court instant, puis paume rouverte
+  if(poing&&Math.abs(cote)>.25){
+    M.debutPoing||=t;if(t-M.debutPoing>=130)lacher();
+    if(t-M.debutPoing>=250&&(menuOuvert()||t-M.ouvertVu<1500)){M.arme=true;M.tPoing=t}
+  }else M.debutPoing=0;
+  if(paumeOuverte){
+    if(M.arme&&t-M.tPoing<1200){basculer();M.pause=t+600;lacher()}
+    M.arme=false;M.ouvertVu=t;
+  }
+
+  // pince : mesure en 3D et à l'écran combinées, avec deux seuils
+  const large=Math.max(e(5,17),e(0,9)*.65)||1;
+  const r=ecartPouce<.95?Math.min(ecartPouce,e(4,8)/large+.1):ecartPouce;
+  if(calib){calibrer(r);return}
+  const possible=t>(M.pause||0);
+  const veut=possible&&r<(M.pince?lach:seuil);
+  M.np=veut!==!!M.pince?(M.np||0)+1:0;
+  let appui=false,relache=false;
+  if(veut&&!M.pince&&(M.np>=2||r<seuil-.18)){M.pince=appui=true;M.np=0}
+  else if(!veut&&M.pince&&M.np>=3){M.pince=false;relache=true;M.np=0}
+
+  const x=(p[4].x+p[8].x)/2,y=(p[4].y+p[8].y)/2;
+  if(!M.pince)M.histo=[...(M.histo||[]).filter(h=>t-h.t<250),{t,x,y}];
+  if(M.prise){
+    if(M.pince)M.prise(x+M.dx,y+M.dy,paume(p)/M.paume0);
+    else{M.prise=null;son(380)}
+  }else if(possible){
+    // au moment de pincer, on vise là où était le point juste avant
+    const avantPince=appui&&M.histo.find(h=>t-h.t<130)||{x,y};
+    const{sous,b}=aimant(avantPince.x,avantPince.y);
+    const zone=(b||sous)?.closest('.fen,#menu');
+    let cible=zone?b||sous.closest('.toile'):null;
+    // cible "collante" : évite de sauter d'un bouton à l'autre
+    const avantC=M.survol;
+    if(avantC?.isConnected&&avantC.offsetWidth&&sous?.closest('button')!==cible){
+      const q=avantC.getBoundingClientRect();
+      if(Math.hypot(Math.max(q.left-x,0,x-q.right),Math.max(q.top-y,0,y-q.bottom))<16)cible=avantC;
+    }
+    M.survol=cible;
+    (M.arme2||cible)?.classList.add('vise');
+    if(appui){
+      M.tAppui=t;M.onde={x:avantPince.x,y:avantPince.y,t};
+      if(!cible&&sous?.tagName==='IFRAME')dire('Dans ce site, touche l’écran avec ton doigt.');
+      M.dx=avantPince.x-x;M.dy=avantPince.y-y;
+      M.prise=cible?saisir(cible,avantPince.x,avantPince.y):zone&&sous.closest('.nom')?saisir(sous,avantPince.x,avantPince.y):null;
+      if(M.prise){son(520);M.paume0=paume(p)}
+      else{M.arme2=cible;if(cible)son(520)}
+    }
+  }
+  // le clic part quand on relâche : fermer le poing ne clique donc pas
+  const replies=!tendus.some(k=>k!==8);
+  if(M.arme2&&!poing&&(relache||t-M.tAppui>=(replies?180:0))){if(M.arme2.isConnected&&M.arme2.offsetWidth)M.arme2.click();M.arme2=null}
+  if((menuOuvert()||Object.keys(ouvertes).length)&&!poing){
+    ctx.beginPath();ctx.arc(x,y,M.pince?11:7,0,7);ctx.fillStyle=M.pince?'#4da3ff':'#fff';ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle='#0006';ctx.stroke();
+    if(!M.pince){ctx.beginPath();ctx.arc(x,y,11+borne(r-seuil,0,1)*24,0,7);ctx.strokeStyle='#ffffffcc';ctx.stroke()}
+  }
+  const age=M.onde?(t-M.onde.t)/350:1;
+  if(age<1){ctx.beginPath();ctx.arc(M.onde.x,M.onde.y,10+age*35,0,7);ctx.lineWidth=4;ctx.strokeStyle=`rgba(77,163,255,${1-age})`;ctx.stroke()}
+}
+
+// ---------- Caméra arrière, en grand angle si possible ----------
+let grand=true;
+async function ouvrirCamera(){
+  const format={width:{ideal:1280},height:{ideal:720}},medias=navigator.mediaDevices;
+  champ=66;
+  let flux=await medias.getUserMedia({video:{facingMode:'environment',...format}});
+  const ultra=(await medias.enumerateDevices()).find(c=>c.kind==='videoinput'&&/ultra/i.test(c.label)&&/back|arri|rear/i.test(c.label));
+  if(ultra&&grand){
+    flux.getTracks().forEach(p=>p.stop());
+    try{flux=await medias.getUserMedia({video:{deviceId:{exact:ultra.deviceId},...format}});champ=104;return[flux,true]}
+    catch{flux=await medias.getUserMedia({video:{facingMode:'environment',...format}})}
+  }
+  return[flux,false];
+}
+
+// ---------- Démarrage ----------
+if(!navigator.standalone&&/iPhone|iPad/.test(navigator.userAgent))$('info').textContent='Version 13. Plein écran : dans Safari, touche Partager puis « Sur l’écran d’accueil ».';
+$('go').onclick=async()=>{
+  const go=$('go');go.disabled=true;
+  const mouvement=window.DeviceOrientationEvent?.requestPermission?.().catch(()=>'denied');
+  audio=new AudioContext();
+  document.documentElement.requestFullscreen?.().catch(()=>{});
+  go.textContent='Chargement…';
+  try{
+    if(await mouvement==='denied')alert('Autorise le mouvement pour que les fenêtres restent en place.');
+    const[flux,grandAngle]=await ouvrirCamera();video.srcObject=flux;
+    await video.play();
+    const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
+    const wasm=await FilesetResolver.forVisionTasks(base+'/wasm');
+    creer=delegate=>HandLandmarker.createFromOptions(wasm,{baseOptions:{delegate,modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+    detecteur=await creer('GPU').catch(()=>creer('CPU'));
+    $('accueil').remove();image();mains();
+    if(!memo('pince2'))calib={n:0,v:[]};
+    addEventListener('pointerdown',()=>calib=null);
+    dire((grandAngle?'Grand angle activé. ':'Grand angle indisponible ici. ')+'Montre ta paume. Ferme puis rouvre la main : menu.',7000);
+    // l'écran reste allumé pendant qu'on contrôle avec les mains
+    const eveil=()=>navigator.wakeLock?.request('screen').catch(()=>{});
+    eveil();document.addEventListener('visibilitychange',async()=>{
+      if(document.hidden)return;
+      eveil();audio?.resume();
+      try{
+        if(video.srcObject.getVideoTracks()[0].readyState==='ended')video.srcObject=(await ouvrirCamera())[0];
+        await video.play();
+      }catch{dire('Caméra coupée : ferme la page et rouvre-la.',8000)}
+    });
+    setTimeout(()=>{if(!mesures.length){$('alerte').textContent='Capteur de mouvement bloqué : ferme la page, rouvre-la et touche Autoriser.';setTimeout(()=>$('alerte').textContent='',6000)}},2500);
+  }catch(e){go.disabled=false;go.textContent='Réessayer ('+e.name+')'}
+};
+</script>
+</body>
+</html>
