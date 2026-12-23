@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="logo.png">
+<title>AR</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body,video{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (display-mode:standalone){html,body,video{height:100vh}}
+video{object-fit:cover}
+#accueil{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;z-index:5}
+#accueil img{width:130px}
+#go{font:600 18px -apple-system,system-ui;border:0;border-radius:99px;padding:17px 48px;background:#fff;color:#000}
+#etat{position:fixed;z-index:6;left:20px;right:20px;bottom:calc(30px + env(safe-area-inset-bottom));text-align:center;font-size:14px;text-shadow:0 1px 5px #000}
+.main{position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .2s;will-change:transform}
+#heure{font:500 34px -apple-system,system-ui;text-shadow:0 1px 8px #000a;white-space:nowrap}
+#carte{width:300px;height:300px;border-radius:50%;overflow:hidden;background:#16181d;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%);mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)}
+#tuiles{position:absolute;inset:0;filter:invert(.92) hue-rotate(180deg) saturate(.8)}
+#tuiles img{position:absolute;width:256px;height:256px;max-width:none}
+#ici{position:absolute;left:142px;top:142px;width:16px;height:16px;border-radius:50%;background:#2e8bff;border:3px solid #fff}
+#info{position:absolute;left:0;right:0;bottom:48px;text-align:center;font-size:10px;text-shadow:0 0 4px #000}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<div id="heure" class="main"></div>
+<div id="carte" class="main"><div id="tuiles"></div><div id="ici"></div><div id="info">Recherche de ta position…</div></div>
+<div id="accueil"><img src="data:image/png;base64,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" alt=""><button id="go">Démarrer</button></div>
+<div id="etat"></div>
+<script>
+const $=id=>document.getElementById(id);
+const video=$('video'),etat=$('etat');
+const BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODELE='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+// ---------- Préparation dès l'ouverture, gardée en mémoire ----------
+async function fichier(url){
+  let cache,r;
+  try{cache=await caches.open('ar-1');r=await cache.match(url)}catch{}
+  if(!r){
+    r=await fetch(url);
+    if(!r.ok)throw new Error('réseau');
+    cache?.put(url,r.clone()).catch(()=>{});
+  }
+  return r.arrayBuffer();
+}
+let detecteur;
+async function preparer(){
+  const {FilesetResolver,HandLandmarker}=await import(BASE+'/vision_bundle.mjs');
+  const wasm=await FilesetResolver.forVisionTasks(BASE+'/wasm');
+  const [bin,modele]=await Promise.all([fichier(wasm.wasmBinaryPath),fichier(MODELE)]);
+  wasm.wasmBinaryPath=URL.createObjectURL(new Blob([bin],{type:'application/wasm'}));
+  const creer=delegate=>HandLandmarker.createFromOptions(wasm,{baseOptions:{delegate,modelAssetBuffer:new Uint8Array(modele.slice(0))},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+  detecteur=await creer('GPU').catch(()=>creer('CPU'));
+}
+const pret=preparer();
+pret.catch(()=>{});
+
+// ---------- Caméra arrière, grand angle si possible ----------
+async function camera(){
+  const format={width:{ideal:1280},height:{ideal:720}},m=navigator.mediaDevices;
+  const simple=()=>m.getUserMedia({video:{facingMode:'environment',...format}});
+  let flux=await simple();
+  const ultra=(await m.enumerateDevices()).find(c=>c.kind==='videoinput'&&/ultra/i.test(c.label)&&/back|arri|rear/i.test(c.label));
+  if(ultra){
+    flux.getTracks().forEach(p=>p.stop());
+    flux=await m.getUserMedia({video:{deviceId:{exact:ultra.deviceId},...format}}).catch(simple);
+  }
+  video.srcObject=flux;
+  await video.play();
+}
+
+// ---------- Carte ronde ----------
+let position=null;
+function dessinerCarte(){
+  if(!position)return;
+  const z=16,n=2**z,{latitude:la,longitude:lo}=position,r=la*Math.PI/180;
+  const px=(lo+180)/360*n*256,py=(1-Math.asinh(Math.tan(r))/Math.PI)/2*n*256;
+  const tuiles=$('tuiles');tuiles.textContent='';
+  for(let x=Math.floor((px-150)/256);x<=Math.floor((px+150)/256);x++)
+  for(let y=Math.floor((py-150)/256);y<=Math.floor((py+150)/256);y++){
+    const i=new Image();i.src=`https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+    i.style.left=(x*256-px+150)+'px';i.style.top=(y*256-py+150)+'px';tuiles.append(i);
+  }
+  $('info').textContent='© OpenStreetMap';
+}
+function localiser(){
+  let dessinee=null;
+  navigator.geolocation?.watchPosition(g=>{
+    position=g.coords;
+    // redessine seulement après un vrai déplacement
+    if(!dessinee||Math.hypot(position.latitude-dessinee.latitude,position.longitude-dessinee.longitude)>.0002){dessinee=position;dessinerCarte()}
+  },()=>$('info').textContent='Autorise la position',{enableHighAccuracy:true});
+}
+
+// ---------- Suivi de la main ----------
+let cible=null,affiche=null,carte=false,cote=0,bon=0,vu=0,poing=0,arme=0,dernier=-1;
+const euro=()=>({x:null,v:0,f(q,dt){
+  if(this.x===null){this.x=q;return q}
+  const a=c=>1/(1+1/(6.283*c*dt));
+  this.v+=a(1.5)*((q-this.x)/dt-this.v);
+  this.x+=a(1.2+.03*Math.abs(this.v))*(q-this.x);
+  return this.x;
+}});
+let fx,fy,fs,fc,fsin;
+function raz(){fx=euro();fy=euro();fs=euro();fc=euro();fsin=euro()}
+raz();
+let tPrec=0;
+function analyser(){
+  if(video.readyState<2||video.currentTime===dernier||video.paused)return;
+  dernier=video.currentTime;
+  const t=performance.now();
+  const res=detecteur.detectForVideo(video,t),main=res.landmarks[0];
+  if(!main){if(t-vu>300){cible=affiche=null;bon=cote=0;raz()}return}
+  const dt=Math.min(Math.max((t-tPrec)/1000,.001),.2);tPrec=vu=t;
+  const e=Math.max(innerWidth/video.videoWidth,innerHeight/video.videoHeight);
+  const vw=video.videoWidth*e,vh=video.videoHeight*e;
+  const p=main.map(q=>({x:(innerWidth-vw)/2+q.x*vw,y:(innerHeight-vh)/2+q.y*vh}));
+  const w=res.worldLandmarks[0];
+  const d=(a,b)=>Math.hypot(w[a].x-w[b].x,w[a].y-w[b].y,w[a].z-w[b].z);
+  const long=(a,b)=>Math.hypot(p[a].x-p[b].x,p[a].y-p[b].y);
+  const doigts=[8,12,16,20];
+  const tendus=doigts.filter(k=>d(k,0)>d(k-2,0)*1.15).length;
+  const ferme=doigts.every(k=>d(k,0)<d(k-3,0)*(k===8?1.1:1.2));
+  // paume ou dos, moyenné pour ne pas clignoter
+  const ax=p[5].x-p[0].x,ay=p[5].y-p[0].y,bx=p[17].x-p[0].x,by=p[17].y-p[0].y;
+  let sens=1;try{sens=+localStorage.getItem('sens')||1}catch{}
+  const c=(ax*by-ay*bx)/(Math.hypot(ax,ay)*Math.hypot(bx,by)||1)*(res.handedness[0][0].categoryName==='Left'?1:-1)*sens;
+  cote=cote*.7+c*.3;
+  const ouverte=tendus>=3&&cote>.15;
+  // fermer puis rouvrir : la carte apparaît ou disparaît
+  if(ferme){poing||=t;if(t-poing>150)arme=t}else poing=0;
+  if(ouverte&&arme){if(t-arme<1500){carte=!carte}arme=0}
+  if(ouverte)bon=t;
+  if(ferme||cote<0||t-bon>350){cible=null;return}
+  const centre=k=>(p[0][k]*1.2+p[5][k]+p[9][k]+p[17][k]*.8)/4;
+  const angle=Math.atan2(p[9].x-p[0].x,p[0].y-p[9].y);
+  const taille=Math.max(long(0,9),long(5,17)*1.35);
+  cible={x:fx.f(centre('x'),dt),y:fy.f(centre('y'),dt),s:fs.f(taille,dt),
+    a:Math.atan2(fsin.f(Math.sin(angle),dt),fc.f(Math.cos(angle),dt)),vx:fx.v,vy:fy.v,t};
+}
+let image=0;
+function dessiner(t){
+  requestAnimationFrame(dessiner);
+  try{analyser()}catch{}
+  const dt=Math.min((t-image)/1000,.1);image=t;
+  const h=$('heure'),m=$('carte');
+  if(cible){
+    // avance un peu la position pour compenser le retard de la caméra
+    const av=Math.min((performance.now()-cible.t)/1000+.03,.07);
+    const but={x:cible.x+cible.vx*av,y:cible.y+cible.vy*av,s:cible.s,a:cible.a};
+    if(!affiche)affiche={...but};
+    const k=1-Math.exp(-dt/.025);
+    affiche.x+=(but.x-affiche.x)*k;affiche.y+=(but.y-affiche.y)*k;affiche.s+=(but.s-affiche.s)*k;
+    affiche.a+=Math.atan2(Math.sin(but.a-affiche.a),Math.cos(but.a-affiche.a))*k;
+    const {x,y,s,a}=affiche,ou=`translate3d(${x}px,${y}px,0) translate(-50%,-50%)`;
+    h.style.transform=`${ou} rotate(${a}rad) scale(${s/120})`;
+    m.style.transform=`${ou} scale(${s*2.3/300})`;
+  }else affiche=null;
+  h.textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  h.style.opacity=cible&&!carte?1:0;
+  m.style.opacity=cible&&carte?1:0;
+}
+
+// ---------- Démarrage et retour dans l'appli ----------
+let lance=false;
+$('go').onclick=async()=>{
+  $('go').disabled=true;
+  try{
+    await camera();
+    $('accueil').remove();localiser();
+    etat.textContent='Préparation du suivi… (plus long la première fois)';
+    await pret;
+    etat.textContent='';lance=true;
+    navigator.wakeLock?.request('screen').catch(()=>{});
+    requestAnimationFrame(dessiner);
+  }catch(e){
+    etat.textContent='Échec : vérifie la connexion et la caméra, puis touche l’écran.';
+    addEventListener('pointerdown',()=>location.reload(),{once:true});
+  }
+};
+document.addEventListener('visibilitychange',async()=>{
+  if(!lance)return;
+  if(document.hidden){video.srcObject?.getTracks().forEach(p=>p.stop());return}
+  cible=affiche=null;
+  try{await camera();navigator.wakeLock?.request('screen').catch(()=>{})}catch{location.reload()}
+});
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+for(const n of ['gesturestart','dblclick','touchmove'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
+</script>
+</body>
+</html>
